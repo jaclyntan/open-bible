@@ -172,7 +172,7 @@ export function Settings() {
             <Row icon={ChatCircleText} title={t('feedback')} onClick={() => open('feedback')} />
             <Row icon={FileText} title={t('terms')} onClick={() => go('/terms')} />
             <Row icon={ShieldCheck} title={t('privacy')} onClick={() => go('/privacy')} />
-            <Row as="a" icon={GithubLogo} title={t('github')} sub={t('githubSub')} href="https://github.com/thiagobodruk/open-bible" target="_blank" rel="noreferrer" />
+            <Row as="a" icon={GithubLogo} title={t('github')} sub={t('githubSub')} href="https://github.com/jaclyntan/open-bible" target="_blank" rel="noreferrer" />
           </div>
         </Section>
 

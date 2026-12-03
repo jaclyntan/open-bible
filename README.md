@@ -8,19 +8,19 @@
 
 Offline-first and installable on Android and iOS. No account, no backend, no tracking.
 
-**[🚀 Live demo: thiagobodruk.github.io/open-bible](https://thiagobodruk.github.io/open-bible/)**
+**[🚀 Live app: jaclyntan.github.io/open-bible](https://jaclyntan.github.io/open-bible/)**
 
-[![License: MIT](https://img.shields.io/github/license/thiagobodruk/open-bible)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/thiagobodruk/open-bible?style=flat&color=yellow)](https://github.com/thiagobodruk/open-bible/stargazers)
-[![Deploy](https://img.shields.io/github/actions/workflow/status/thiagobodruk/open-bible/deploy.yml?branch=main&label=deploy)](https://github.com/thiagobodruk/open-bible/actions/workflows/deploy.yml)
+[![License: MIT](https://img.shields.io/github/license/jaclyntan/open-bible)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/jaclyntan/open-bible?style=flat&color=yellow)](https://github.com/jaclyntan/open-bible/stargazers)
+[![Deploy](https://img.shields.io/github/actions/workflow/status/jaclyntan/open-bible/deploy.yml?branch=main&label=deploy)](https://github.com/jaclyntan/open-bible/actions/workflows/deploy.yml)
 ![Versions](https://img.shields.io/badge/versions-141-blue)
 ![Languages](https://img.shields.io/badge/languages-85-blue)
-[![PWA](https://img.shields.io/badge/PWA-installable-5a0fc8)](https://thiagobodruk.github.io/open-bible/)
+[![PWA](https://img.shields.io/badge/PWA-installable-5a0fc8)](https://jaclyntan.github.io/open-bible/)
 [![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=white)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-7-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Vite](https://img.shields.io/badge/Vite-8-646cff?logo=vite&logoColor=white)](https://vite.dev)
 
-[Live demo](https://thiagobodruk.github.io/open-bible/) · [Bible versions](#bible-versions) · [Features](#features) · [Development](#development) · [Donate](#support-the-project) · [Bible data repo](https://github.com/thiagobodruk/bible)
+[Live app](https://jaclyntan.github.io/open-bible/) · [Bible versions](#bible-versions) · [Features](#features) · [Development](#development) · [Donate](#support-the-project) · [Bible data repo](https://github.com/thiagobodruk/bible)
 
 </div>
 
@@ -259,7 +259,7 @@ One-time repository setting: **Settings > Pages > Build and deployment > Source:
 
 ## How can I help?
 
-Review the code, report bugs, suggest improvements, or improve a translation in `src/i18n/locales/`. Every contribution is welcome. Issues and pull requests are open on [GitHub](https://github.com/thiagobodruk/open-bible).
+Review the code, report bugs, suggest improvements, or improve a translation in `src/i18n/locales/`. Every contribution is welcome. Issues and pull requests are open on [GitHub](https://github.com/jaclyntan/open-bible).
 
 ## Support the project
 

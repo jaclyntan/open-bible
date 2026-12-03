@@ -14,7 +14,7 @@ const LABELS: Record<FeedbackKind, string> = {
   version: 'new version',
 };
 
-const REPO = 'https://github.com/thiagobodruk/open-bible';
+const REPO = 'https://github.com/jaclyntan/open-bible';
 
 /** URL of a new, pre-filled issue, with the context that helps reproduce the problem. */
 export function feedbackUrl(kind: FeedbackKind, message: string, passage: string): string {
