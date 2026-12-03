@@ -17,7 +17,7 @@ const SCREENS: Record<string, string> = { '': 'reader', '/settings': 'settings',
 
 const READING_KEYS = ['theme', 'font', 'fontSize', 'lineHeight', 'margins', 'align', 'verseNumbers', 'textMode'] as const;
 
-export const analyticsAvailable = () => firebaseConfig !== null;
+export const analyticsAvailable = () => Boolean(firebaseConfig?.measurementId);
 
 function savedConsent(): Consent {
   const v = getItem(KEY);
