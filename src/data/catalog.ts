@@ -19,7 +19,7 @@ export const findVersion = (id: string) => VERSIONS.find((v) => v.id === id);
 
 /** First version choice per UI language. Only applies if that language has nothing downloaded yet. */
 const SUGGESTED: Record<string, string> = {
-  en: 'en_web',
+  en: 'en_bsb',
   'pt-BR': 'pt_nvi',
   es: 'es_rvr1960',
   fr: 'fr_apee',
@@ -27,7 +27,7 @@ const SUGGESTED: Record<string, string> = {
   'zh-CN': 'zh_cnvs',
   ja: 'ja_jniv',
 };
-export const suggestedVersion = (uiLang: string) => SUGGESTED[uiLang] ?? 'en_web';
+export const suggestedVersion = (uiLang: string) => SUGGESTED[uiLang] ?? 'en_bsb';
 
 export const versionUrls = (id: string) => [
   `https://cdn.jsdelivr.net/gh/thiagobodruk/bible@${CATALOG_SHA}/json/${id}.json`,
