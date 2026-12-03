@@ -6,7 +6,9 @@ import { track } from '../analytics';
 const KEY = 'ob:intro';
 
 // Without storage the intro does not show, to avoid repeating on every visit.
-const seen = () => getItem(KEY, '1') === '1';
+// In local dev, skip the intro automatically unless `?intro` is in the URL.
+const forceIntro = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('intro');
+const seen = () => (import.meta.env.DEV && !forceIntro()) || getItem(KEY, '1') === '1';
 
 /** True once the intro screens were on display. People who already had a Bible never see them and are not counted as finishing. */
 let viewed = false;

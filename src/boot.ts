@@ -16,6 +16,12 @@ export async function boot() {
   reconcile();
   // If the version in use disappears (removal, browser cleanup), switches to another one that is still installed.
   useLibrary.subscribe(reconcile);
+
+  // In local dev, auto-download the default version on an empty profile so testing skips onboarding clicks.
+  if (import.meta.env.DEV && !new URLSearchParams(location.search).has('intro')) {
+    const { installed, download } = useLibrary.getState();
+    if (Object.keys(installed).length === 0) void download(useSettings.getState().versionId);
+  }
 }
 
 function reconcile() {
