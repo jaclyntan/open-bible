@@ -1,6 +1,6 @@
-import { BookOpenText, Copy, LinkSimple, Note, ShareNetwork, Sparkle, TextColumns } from '@phosphor-icons/react';
+import { BookOpenText, Copy, Heart, LinkSimple, Note, ShareNetwork, Sparkle, TextColumns } from '@phosphor-icons/react';
 import { Sheet } from './Sheet';
-import { vkey, useStudy, type HlColor } from '../state/study';
+import { pkey, vkey, useStudy, type HlColor } from '../state/study';
 import { useUI } from '../state/ui';
 import { abbrOf } from '../data/catalog';
 import { useBookName, useChapter } from '../hooks';
@@ -18,7 +18,7 @@ import { SheetAction } from './SheetAction';
 /** Actions for the selected verses. It is a bottom sheet with no dimmed backdrop, so verses stay tappable. */
 export function SelectionBar() {
   const t = useT();
-  const { book, chapter, selection, highlights, paint, clearSelection } = useStudy();
+  const { book, chapter, selection, highlights, favourites, paint, toggleFavourite, clearSelection } = useStudy();
   const open = useUI((s) => s.open);
   const notify = useUI((s) => s.notify);
   const versionId = useSettings((s) => s.versionId);
@@ -27,6 +27,29 @@ export function SelectionBar() {
   const verses = text.status === 'ready' ? text.verses : [];
   const texts = Object.fromEntries(selection.map((v) => [v, verses[v - 1]]));
   const active = (c: HlColor) => selection.every((v) => highlights[vkey(book, chapter, v)]?.color === c);
+  const first = selection[0];
+  const last = selection[selection.length - 1];
+  const isFav = selection.length > 0 && !!favourites[pkey(book, chapter, first, last)];
+
+  const toggleFav = () => {
+    const body = Array.from({ length: last - first + 1 }, (_, i) => verses[first + i - 1]?.trim()).filter(Boolean).join(' ');
+    const res = toggleFavourite(book, chapter, first, last, body);
+    clearSelection();
+    if (res.favourited) {
+      notify(t('favAdded'), {
+        label: t('likeSee'),
+        run: () => {
+          useUI.setState({ studyTab: 'favourites' });
+          open('study');
+        },
+      });
+    } else {
+      notify(t('favRemoved'), {
+        label: t('likeUndo'),
+        run: () => res.previous && useStudy.getState().restoreFavourite(res.previous),
+      });
+    }
+  };
 
   const citation = (withLink: boolean) => {
     const first = selection[0];
@@ -65,7 +88,8 @@ export function SelectionBar() {
           // Picking a color finishes the action: the sheet closes and the highlight shows.
           clearSelection();
         }} />
-      <div className={`sheet-actions${aiEnabled ? '' : ' five'}`}>
+      <div className={`sheet-actions${aiEnabled ? ' seven' : ''}`}>
+        <SheetAction icon={Heart} iconWeight={isFav ? 'fill' : 'light'} active={isFav} onClick={toggleFav}>{t(isFav ? 'favourited' : 'favourite')}</SheetAction>
         <SheetAction icon={Note} onClick={() => open('note')}>{t('note')}</SheetAction>
         {aiEnabled && <SheetAction icon={Sparkle} onClick={() => useAsk.getState().openBar()}>{t('askAction')}</SheetAction>}
         <SheetAction icon={TextColumns} onClick={() => open('compare')}>{t('compare')}</SheetAction>

@@ -32,7 +32,7 @@ const LANGS: { code: UiLang; label: string }[] = [
 export function Settings() {
   const t = useT();
   const canInstall = useSyncExternalStore(subscribeInstall, installAvailable);
-  const { uiLang, devotional, set } = useSettings();
+  const { uiLang, devotional, compareVersionId, set } = useSettings();
   const { installed, remove } = useLibrary();
   const downloaded = Object.keys(installed);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -57,14 +57,15 @@ export function Settings() {
   };
   const notes = useStudy((s) => s.notes.length);
   const highlights = useStudy((s) => Object.keys(s.highlights).length);
+  const favourites = useStudy((s) => Object.keys(s.favourites).length);
 
   const onImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
-      const { highlights: hs, notes: ns, likes: ls, plans: ps, skipped } = parseBackup(await file.text());
-      await useStudy.getState().merge(hs, ns, ls);
+      const { highlights: hs, notes: ns, likes: ls, favourites: fs, plans: ps, skipped } = parseBackup(await file.text());
+      await useStudy.getState().merge(hs, ns, ls, fs);
       await usePlans.getState().merge(ps);
       notify(skipped ? t('importedSkipped', { h: hs.length, n: ns.length, s: skipped }) : t('imported', { h: hs.length, n: ns.length }));
     } catch {
@@ -116,7 +117,15 @@ export function Settings() {
                   title={v.name}
                   sub={`${abbrOf(id)} · ${t.mb(v.sizeMb)}`}
                   end={
-                    <button className="icon-btn" aria-label={t('removeVersion', { name: v.name })} onClick={async () => { await remove(id); notify(t('versionRemoved')); }}>
+                    <button
+                      className="icon-btn"
+                      aria-label={t('removeVersion', { name: v.name })}
+                      onClick={async () => {
+                        await remove(id);
+                        if (compareVersionId === id) set('compareVersionId', null);
+                        notify(t('versionRemoved'));
+                      }}
+                    >
                       <Trash size={22} weight="light" />
                     </button>
                   }
@@ -129,7 +138,7 @@ export function Settings() {
 
         <Section title={t('yourData')}>
           <div className="group">
-            <Row icon={Export} title={t('exportBackup')} sub={t('exportSub', { h: highlights, n: notes })} onClick={() => { downloadBackup(); notify(t('backupExported')); }} />
+            <Row icon={Export} title={t('exportBackup')} sub={t('exportSub', { h: highlights, n: notes, f: favourites })} onClick={() => { downloadBackup(); notify(t('backupExported')); }} />
             <Row icon={Download} title={t('importBackup')} onClick={() => fileInput.current?.click()} />
           </div>
           <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={onImport} />

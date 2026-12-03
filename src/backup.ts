@@ -4,7 +4,7 @@ const chaptersOf = new Map(BOOKS.map((b) => [b.id, b.chapters]));
 import { isDayKey } from './data/devotional';
 import { sanitizePlan, type Plan } from './data/plans';
 import { usePlans } from './state/plans';
-import { HL_COLORS, useStudy, vkey, type Highlight, type HlColor, type Like, type Note } from './state/study';
+import { HL_COLORS, pkey, useStudy, vkey, type Favourite, type Highlight, type HlColor, type Like, type Note } from './state/study';
 
 const APP = 'open-bible';
 const SCHEMA = 1;
@@ -18,13 +18,15 @@ export interface Backup {
   notes: Note[];
   /** Liked devotionals. Backups made before they existed do not have it. */
   likes?: Like[];
+  /** Favourite passages. Backups made before they existed do not have it. */
+  favourites?: Favourite[];
   /** Reading plans. Backups made before they existed do not have it. */
   plans?: Plan[];
 }
 
 export function buildBackup(): Backup {
-  const { highlights, notes, likes } = useStudy.getState();
-  return { app: APP, schema: SCHEMA, exportedAt: new Date().toISOString(), highlights: Object.values(highlights), notes, likes: Object.values(likes), plans: usePlans.getState().plans };
+  const { highlights, notes, likes, favourites } = useStudy.getState();
+  return { app: APP, schema: SCHEMA, exportedAt: new Date().toISOString(), highlights: Object.values(highlights), notes, likes: Object.values(likes), favourites: Object.values(favourites), plans: usePlans.getState().plans };
 }
 
 export function downloadBackup() {
@@ -44,7 +46,7 @@ const isInt = (n: unknown): n is number => Number.isInteger(n) && (n as number) 
 const str = (v: unknown): v is string => typeof v === 'string';
 
 /** Reads a backup and returns only the valid records. Throws if the file is not an Open Bible backup. */
-export function parseBackup(text: string): { highlights: Highlight[]; notes: Note[]; likes: Like[]; plans: Plan[]; skipped: number } {
+export function parseBackup(text: string): { highlights: Highlight[]; notes: Note[]; likes: Like[]; favourites: Favourite[]; plans: Plan[]; skipped: number } {
   let raw: any;
   try {
     raw = JSON.parse(text);
@@ -105,11 +107,31 @@ export function parseBackup(text: string): { highlights: Highlight[]; notes: Not
       ...(Number.isFinite(l.updatedAt) ? { updatedAt: l.updatedAt } : {}),
     });
   }
+  const favourites: Favourite[] = [];
+  for (const f of Array.isArray(raw.favourites) ? raw.favourites : []) {
+    if (!f || !ids.has(f.book) || !isInt(f.chapter) || f.chapter > chaptersOf.get(f.book)! || !isInt(f.verseStart) || !isInt(f.verseEnd)) {
+      skipped++;
+      continue;
+    }
+    const v1 = Math.min(f.verseStart, f.verseEnd);
+    const v2 = Math.max(f.verseStart, f.verseEnd);
+    favourites.push({
+      id: pkey(f.book, f.chapter, v1, v2),
+      book: f.book,
+      chapter: f.chapter,
+      verseStart: v1,
+      verseEnd: v2,
+      text: str(f.text) ? f.text : '',
+      versionId: str(f.versionId) ? f.versionId : '',
+      createdAt: Number.isFinite(f.createdAt) ? f.createdAt : Date.now(),
+      ...(Number.isFinite(f.updatedAt) ? { updatedAt: f.updatedAt } : {}),
+    });
+  }
   const plans: Plan[] = [];
   for (const raw_ of Array.isArray(raw.plans) ? raw.plans : []) {
     const plan = sanitizePlan(raw_);
     if (plan) plans.push(plan);
     else skipped++;
   }
-  return { highlights, notes, likes, plans, skipped };
+  return { highlights, notes, likes, favourites, plans, skipped };
 }

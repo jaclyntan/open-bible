@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { CaretLeft, CaretRight, List, MagnifyingGlass, NotePencil, SpeakerHigh, SpeakerSlash, TextAa } from '@phosphor-icons/react';
+import { ArrowsLeftRight, CaretLeft, CaretRight, Heart, List, MagnifyingGlass, NotePencil, SpeakerHigh, SpeakerSlash, TextAa, TextColumns, X } from '@phosphor-icons/react';
 import { abbrOf, findVersion } from '../data/catalog';
-import { useBookName, useBooks, useChapter } from '../hooks';
+import { useBookName, useBookNameOf, useBooks, useChapter, useChapterOf } from '../hooks';
 import { useLibrary } from '../state/library';
 import { useSettings } from '../state/settings';
 import { vkey, useStudy } from '../state/study';
@@ -28,7 +28,7 @@ import { useT } from '../i18n';
 
 export function Reader() {
   const t = useT();
-  const { book, chapter, selection, highlights, notes, focusVerse, focusTo, step, toggleVerse, clearFocus } = useStudy();
+  const { book, chapter, selection, highlights, notes, favourites, focusVerse, focusTo, step, toggleVerse, clearFocus } = useStudy();
   const settings = useSettings();
   const { sheet, open, notify } = useUI();
   const askBar = useAsk((s) => s.bar) && aiEnabled;
@@ -47,12 +47,20 @@ export function Reader() {
   const books = useBooks();
   const bookName = useBookName();
   const installed = useLibrary((s) => !!s.installed[settings.versionId]);
+  const compareInstalled = useLibrary((s) => !!(settings.compareVersionId && s.installed[settings.compareVersionId]));
+  const compareId = settings.compareVersionId && compareInstalled && settings.compareVersionId !== settings.versionId ? settings.compareVersionId : null;
   const awaitingLink = useIncoming((s) => s.incoming !== null);
   const libraryReady = useLibrary((s) => s.ready);
   const text = useChapter(book, chapter);
+  const compareText = useChapterOf(compareId, book, chapter);
   const verses = text.status === 'ready' ? text.verses : [];
+  const compareVerses = compareText.status === 'ready' ? compareText.verses : [];
   const bName = bookName(book);
+  const compareBookName = useBookNameOf(compareId);
   const versionInfo = findVersion(settings.versionId);
+  const compareInfo = compareId ? findVersion(compareId) : undefined;
+  const isComparing = compareId !== null;
+  const verseCount = isComparing ? Math.max(verses.length, compareVerses.length) : verses.length;
   const hasSelection = selection.length > 0;
   const blocked = hasSelection || sheet !== null;
 
@@ -214,20 +222,24 @@ export function Reader() {
       study.clearSelection();
       study.toggleVerse(Number(el.dataset.v));
       open('note');
+    } else if (el && target.closest('.fav-mark')) {
+      useUI.setState({ studyTab: 'favourites' });
+      open('study');
     } else if (el) toggleVerse(Number(el.dataset.v));
     else if (hasSelection) useStudy.getState().clearSelection();
   };
 
   const noteAt = (v: number) => notes.some((n) => n.book === book && n.chapter === chapter && v >= n.verseStart && v <= n.verseEnd);
+  const favAt = (v: number) => Object.values(favourites).some((f) => f.book === book && f.chapter === chapter && v >= f.verseStart && v <= f.verseEnd);
 
   if (libraryReady && (!installed || awaitingLink)) return <Welcome />;
 
   return (
     <div className="reader">
       <header className={`topbar ${barMini && !blocked ? 'mini' : ''}`}>
-        <div className="topbar-in">
-          <button className="mini-title" onClick={() => setBarMini(false)} aria-label={t('showBar', { ref: `${bName} ${chapter}`, abbr: abbrOf(settings.versionId) })} tabIndex={barMini && !blocked ? 0 : -1}>
-            <span>{bName} {chapter}</span><i aria-hidden="true" /><span>{abbrOf(settings.versionId)}</span>
+        <div className={`topbar-in${isComparing ? ' comparing' : ''}`}>
+          <button className="mini-title" onClick={() => setBarMini(false)} aria-label={t('showBar', { ref: `${bName} ${chapter}`, abbr: isComparing ? `${abbrOf(settings.versionId)} · ${abbrOf(compareId)}` : abbrOf(settings.versionId) })} tabIndex={barMini && !blocked ? 0 : -1}>
+            <span>{bName} {chapter}</span><i aria-hidden="true" /><span>{isComparing ? `${abbrOf(settings.versionId)} · ${abbrOf(compareId)}` : abbrOf(settings.versionId)}</span>
           </button>
           <button className="crumb" onClick={() => open('navigator')} aria-label={t('pickBook', { ref: `${bName} ${chapter}` })}>
             <span>{bName} {chapter}</span>
@@ -235,7 +247,15 @@ export function Reader() {
           <button className="ver-chip" onClick={() => open('library')} aria-label={t('chooseVersion')}>
             {abbrOf(settings.versionId)}
           </button>
+          {isComparing && (
+            <button className="ver-chip compare-chip" onClick={() => open('parallel')} aria-label={t('parallelTitle')}>
+              {abbrOf(compareId)}
+            </button>
+          )}
           <span className="spacer" />
+          <button className={`icon-btn${isComparing ? ' on' : ''}`} onClick={() => open('parallel')} aria-label={t('parallelTitle')} aria-pressed={isComparing} title={t('parallelTitle')}>
+            <TextColumns size={24} weight={isComparing ? 'fill' : 'light'} />
+          </button>
           <button className="icon-btn" onClick={() => open('search')} aria-label={t('search')}><MagnifyingGlass size={24} weight="light" /></button>
           {listenSupported() && (
             <button className="icon-btn" onClick={toggleListen} aria-label={listenStatus !== 'idle' ? t('listenStop') : t('listen')}>
@@ -251,7 +271,7 @@ export function Reader() {
       <button className="edge right" hidden={blocked} onClick={() => move(1)} aria-label={t('nextChapter')}><CaretRight size={28} weight="light" /></button>
 
       <main
-        className={`page${(hasSelection || askBar) && (!sheet || sheet === 'ask') ? ' has-sel' : ''}`}
+        className={`page${isComparing ? ' comparing' : ''}${(hasSelection || askBar) && (!sheet || sheet === 'ask') ? ' has-sel' : ''}`}
         style={readingVars(settings)}
         onClick={onPageClick}
         onTouchStart={onTouchStart}
@@ -259,56 +279,151 @@ export function Reader() {
       >
         <article
           key={`${book}.${chapter}`}
-          className={`chapter ${dir ? `anim-${dir}` : ''} ${settings.textMode === 'verses' ? 'verses' : 'paragraph'} vn-${settings.verseNumbers}`}
-          lang={versionInfo?.lang}
-          dir={versionInfo?.rtl ? 'rtl' : undefined}
+          className={`chapter${isComparing ? ' comparing' : ''} ${dir ? `anim-${dir}` : ''} ${settings.textMode === 'verses' ? 'verses' : 'paragraph'} vn-${settings.verseNumbers}`}
+          lang={!isComparing ? versionInfo?.lang : undefined}
+          dir={!isComparing && versionInfo?.rtl ? 'rtl' : undefined}
         >
           <h1 className="chapter-title">
             <span className="bk">{bName}</span>
             <span className="nr">{chapter}</span>
           </h1>
-          {text.status === 'missing' && installed && <p className="chapter-note">{t('chapterMissing')}</p>}
-          {text.status === 'ready' && verses.length === 0 && <p className="chapter-note">{t('chapterEmpty')}</p>}
-          {verses.map((text, i) => {
-            const v = i + 1;
-            const hl = highlights[vkey(book, chapter, v)];
-            const cls = ['verse', hl ? `hl c-${hl.color}` : '', selection.includes(v) ? 'sel' : '', listenStatus !== 'idle' && listenVerse === v ? 'speaking' : ''].join(' ');
-            return (
-              <span
-                key={v}
-                data-v={v}
-                className="verse-wrap"
-                role="button"
-                tabIndex={v === Math.min(tabV, verses.length) ? 0 : -1}
-                aria-pressed={selection.includes(v)}
-                onFocus={() => setTabV(v)}
-                onKeyDown={(e) => {
-                  if (e.target !== e.currentTarget) return;
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    toggleVerse(v);
-                  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    document.getElementById(`v-${v + (e.key === 'ArrowDown' ? 1 : -1)}`)?.parentElement?.focus();
-                  }
+          {isComparing && (
+            <div className="parallel-bar" onClick={(e) => e.stopPropagation()}>
+              <button className="parallel-col-btn" onClick={() => open('library')} aria-label={t('chooseVersion')}>
+                <b>{abbrOf(settings.versionId)}</b>
+                <span>{versionInfo?.name ?? settings.versionId}</span>
+              </button>
+              <button
+                className="icon-btn parallel-bar-btn"
+                aria-label={t('parallelSwap')}
+                title={t('parallelSwap')}
+                onClick={() => {
+                  settings.swapCompare();
+                  notify(t('parallelComparing', { a: abbrOf(compareId), b: abbrOf(settings.versionId) }));
                 }}
               >
-                <span id={`v-${v}`} className={cls}>
-                  <span className="vn">{v}</span>
-                  {text}
-                  {noteAt(v) && <NotePencil className="note-mark" size={14} weight="fill" role="img" aria-label={t('hasNote')} />}
-                </span>{' '}
-              </span>
-            );
-          })}
+                <ArrowsLeftRight size={18} weight="regular" />
+              </button>
+              <button className="parallel-col-btn" onClick={() => open('parallel')} aria-label={t('parallelTitle')}>
+                <b>{abbrOf(compareId)}</b>
+                <span>{compareBookName(book) !== bName ? `${compareBookName(book)} ${chapter} · ${compareInfo?.name ?? compareId}` : (compareInfo?.name ?? compareId)}</span>
+              </button>
+              <button
+                className="icon-btn parallel-bar-btn"
+                aria-label={t('parallelStop')}
+                title={t('parallelStop')}
+                onClick={() => {
+                  settings.set('compareVersionId', null);
+                  notify(t('parallelClosed'));
+                }}
+              >
+                <X size={18} weight="regular" />
+              </button>
+            </div>
+          )}
+          {!isComparing && text.status === 'missing' && installed && <p className="chapter-note">{t('chapterMissing')}</p>}
+          {!isComparing && text.status === 'ready' && verses.length === 0 && <p className="chapter-note">{t('chapterEmpty')}</p>}
+          {isComparing && text.status === 'missing' && compareText.status === 'missing' && <p className="chapter-note">{t('chapterMissing')}</p>}
+          {isComparing ? (
+            <div className="parallel-list">
+              {(text.status === 'missing' || compareText.status === 'missing') && verseCount > 0 && (
+                <div className="parallel-missing-row">
+                  <div className="parallel-cell">{text.status === 'missing' && <span className="parallel-missing">{t('chapterMissing')}</span>}</div>
+                  <div className="parallel-cell secondary">{compareText.status === 'missing' && <span className="parallel-missing">{t('chapterMissing')}</span>}</div>
+                </div>
+              )}
+              {Array.from({ length: verseCount }, (_, i) => {
+                const v = i + 1;
+                const hl = highlights[vkey(book, chapter, v)];
+                const isSel = selection.includes(v);
+                const cls = ['verse', hl ? `hl c-${hl.color}` : '', isSel ? 'sel' : '', listenStatus !== 'idle' && listenVerse === v ? 'speaking' : ''].join(' ');
+                const cCls = ['verse', isSel ? 'sel' : ''].join(' ');
+                const leftText = verses[i];
+                const rightText = compareVerses[i];
+                return (
+                  <div
+                    key={v}
+                    data-v={v}
+                    className={`parallel-row${isSel ? ' sel' : ''}`}
+                    role="button"
+                    tabIndex={v === Math.min(tabV, verseCount) ? 0 : -1}
+                    aria-pressed={isSel}
+                    onFocus={() => setTabV(v)}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleVerse(v);
+                      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        document.getElementById(`v-${v + (e.key === 'ArrowDown' ? 1 : -1)}`)?.closest<HTMLElement>('[data-v]')?.focus();
+                      }
+                    }}
+                  >
+                    <div className="parallel-cell" lang={versionInfo?.lang} dir={versionInfo?.rtl ? 'rtl' : undefined}>
+                      <span className="parallel-ver-tag" aria-hidden="true">{abbrOf(settings.versionId)}</span>
+                      <span id={`v-${v}`} className={cls}>
+                        <span className="vn">{v}</span>
+                        {leftText ?? <span className="parallel-absent">—</span>}
+                        {favAt(v) && <Heart className="fav-mark" size={14} weight="fill" role="img" aria-label={t('isFavourite')} />}
+                        {noteAt(v) && <NotePencil className="note-mark" size={14} weight="fill" role="img" aria-label={t('hasNote')} />}
+                      </span>
+                    </div>
+                    <div className="parallel-cell secondary" lang={compareInfo?.lang} dir={compareInfo?.rtl ? 'rtl' : undefined}>
+                      <span className="parallel-ver-tag" aria-hidden="true">{abbrOf(compareId)}</span>
+                      <span className={cCls}>
+                        <span className="vn">{v}</span>
+                        {rightText ?? <span className="parallel-absent">—</span>}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            verses.map((text, i) => {
+              const v = i + 1;
+              const hl = highlights[vkey(book, chapter, v)];
+              const cls = ['verse', hl ? `hl c-${hl.color}` : '', selection.includes(v) ? 'sel' : '', listenStatus !== 'idle' && listenVerse === v ? 'speaking' : ''].join(' ');
+              return (
+                <span
+                  key={v}
+                  data-v={v}
+                  className="verse-wrap"
+                  role="button"
+                  tabIndex={v === Math.min(tabV, verses.length) ? 0 : -1}
+                  aria-pressed={selection.includes(v)}
+                  onFocus={() => setTabV(v)}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      toggleVerse(v);
+                    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      document.getElementById(`v-${v + (e.key === 'ArrowDown' ? 1 : -1)}`)?.parentElement?.focus();
+                    }
+                  }}
+                >
+                  <span id={`v-${v}`} className={cls}>
+                    <span className="vn">{v}</span>
+                    {text}
+                    {favAt(v) && <Heart className="fav-mark" size={14} weight="fill" role="img" aria-label={t('isFavourite')} />}
+                    {noteAt(v) && <NotePencil className="note-mark" size={14} weight="fill" role="img" aria-label={t('hasNote')} />}
+                  </span>{' '}
+                </span>
+              );
+            })
+          )}
           <div className="chapter-foot">
             <Button block icon={CaretLeft} iconWeight="light" onClick={() => move(-1)}>{t('prev')}</Button>
             <Button block icon={CaretRight} iconSide="right" iconWeight="light" onClick={() => move(1)}>{t('next')}</Button>
           </div>
         </article>
         {versionInfo && (
-          <footer className="copyright">
-            {t('copyright', { name: versionInfo.name, abbr: abbrOf(versionInfo.id) })}
+          <footer className={`copyright${isComparing ? ' comparing' : ''}`}>
+            <div>{t('copyright', { name: versionInfo.name, abbr: abbrOf(versionInfo.id) })}</div>
+            {compareInfo && <div>{t('copyright', { name: compareInfo.name, abbr: abbrOf(compareInfo.id) })}</div>}
           </footer>
         )}
       </main>

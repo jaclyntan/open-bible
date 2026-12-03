@@ -1,6 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { DeviceMobile, GearSix, ListChecks, Notepad, ShareNetwork, SunHorizon, Translate, CaretRight, SignOut, UserCircle } from '@phosphor-icons/react';
+import { DeviceMobile, GearSix, Heart, ListChecks, Notepad, ShareNetwork, SunHorizon, TextColumns, Translate, CaretRight, SignOut, UserCircle } from '@phosphor-icons/react';
 import { accountAvailable, useAccount, warmAccount } from '../state/account';
+import { abbrOf } from '../data/catalog';
+import { useLibrary } from '../state/library';
+import { useSettings } from '../state/settings';
+import { useStudy } from '../state/study';
 import { Sheet } from './Sheet';
 import { useUI } from '../state/ui';
 import { go, type Route } from '../router';
@@ -55,9 +59,29 @@ export function MenuSheet() {
 
   const signOut = () => void useAccount.getState().signOut().catch(() => notify(t('signInFailed')));
 
-  const all = [
+  const versionId = useSettings((s) => s.versionId);
+  const compareVersionId = useSettings((s) => s.compareVersionId);
+  const compareInstalled = useLibrary((s) => !!(compareVersionId && s.installed[compareVersionId]));
+  const activeCompare = compareVersionId && compareInstalled && compareVersionId !== versionId ? compareVersionId : null;
+  const favCount = useStudy((s) => Object.keys(s.favourites).length);
+
+  const openFavourites = () => {
+    useUI.setState({ studyTab: 'favourites' });
+    open('study');
+  };
+
+  const all: { icon: typeof Notepad; label: string; sub?: string; run: () => void }[] = [
     ...(canSignIn ? [{ icon: UserCircle, label: t('signIn'), run: signIn }] : []),
-    { icon: Notepad, label: t('study'), run: () => open('study') },
+    { icon: Heart, label: t('favourites'), sub: favCount > 0 ? String(favCount) : undefined, run: openFavourites },
+    {
+      icon: Notepad,
+      label: t('study'),
+      run: () => {
+        useUI.setState({ studyTab: 'verses' });
+        open('study');
+      },
+    },
+    { icon: TextColumns, label: t('parallelTitle'), sub: activeCompare ? `${abbrOf(versionId)} · ${abbrOf(activeCompare)}` : undefined, run: () => open('parallel') },
     { icon: SunHorizon, label: t('devotional'), run: () => open('devotional') },
     { icon: ListChecks, label: t('plansTitle'), run: () => open('plans') },
     { icon: Translate, label: t('library'), run: () => open('library') },
@@ -79,9 +103,9 @@ export function MenuSheet() {
     <Sheet title={t('menu')} hideTitle onClose={close}>
       <PlanCard />
       <ul>
-        {items.map(({ icon: Icon, label, run }) => (
+        {items.map(({ icon: Icon, label, sub, run }) => (
           <li key={label}>
-            <Row icon={Icon} iconSize={26} title={label} onClick={run} end={<CaretRight size={18} weight="light" color="var(--muted)" />} />
+            <Row icon={Icon} iconSize={26} title={label} sub={sub} onClick={run} end={<CaretRight size={18} weight="light" color="var(--muted)" />} />
           </li>
         ))}
       </ul>

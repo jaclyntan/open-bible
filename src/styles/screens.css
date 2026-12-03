@@ -117,6 +117,8 @@ mark { background: var(--hl-yellow); color: inherit; border-radius: 3px; padding
 .dev-like .dl-excerpt { margin-top: 6px; font-size: 14px; line-height: 1.5; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .dev-like .ref .date { text-transform: none; }
 .entry-edit { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 40px; height: 40px; }
+.fav-dot { flex: none; color: var(--danger); }
+.fav-remove { color: var(--danger); }
 .confirm-text { font-size: 15px; line-height: 1.5; margin: 4px 0 8px; }
 .search-clear { width: 32px; height: 32px; margin: 0 -8px 0 0; flex: none; }
 .search.ai { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); }

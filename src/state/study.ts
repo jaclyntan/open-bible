@@ -11,6 +11,21 @@ export type HlColor = 'yellow' | 'green' | 'blue' | 'pink' | 'orange';
 export const HL_COLORS: HlColor[] = ['yellow', 'green', 'blue', 'pink', 'orange'];
 
 export const vkey = (book: string, chapter: number, verse: number) => `${book}.${chapter}.${verse}`;
+export const pkey = (book: string, chapter: number, v1: number, v2 = v1) => (v1 === v2 ? `${book}.${chapter}.${v1}` : `${book}.${chapter}.${v1}-${v2}`);
+
+export interface Favourite {
+  id: string;
+  book: string;
+  chapter: number;
+  verseStart: number;
+  verseEnd: number;
+  /** Text and version at the time of favouriting, to show in Favourites. */
+  text: string;
+  versionId: string;
+  createdAt: number;
+  /** Last change. Without it, createdAt applies. */
+  updatedAt?: number;
+}
 
 export interface Highlight {
   key: string;
@@ -67,13 +82,18 @@ interface StudyStore {
   highlights: Record<string, Highlight>;
   notes: Note[];
   likes: Record<string, Like>;
+  favourites: Record<string, Favourite>;
   hydrate: () => Promise<void>;
-  /** Merges highlights, notes and liked devotionals into the ones on the device (backup import). */
-  merge: (highlights: Highlight[], notes: Note[], likes?: Like[]) => Promise<void>;
+  /** Merges highlights, notes, liked devotionals and favourites into the ones on the device (backup import). */
+  merge: (highlights: Highlight[], notes: Note[], likes?: Like[], favourites?: Favourite[]) => Promise<void>;
   /** Likes or unlikes the devotional of the day. Returns whether it is liked now. */
   toggleLike: (key: string) => boolean;
   like: (key: string) => void;
   unlike: (key: string) => void;
+  /** Adds or removes a passage from favourites. Returns the resulting state and any removed entry (for undo). */
+  toggleFavourite: (book: string, chapter: number, verseStart: number, verseEnd: number, text: string) => { id: string; favourited: boolean; previous?: Favourite };
+  restoreFavourite: (fav: Favourite) => void;
+  removeFavourite: (id: string) => Favourite | undefined;
   goTo: (book: string, chapter: number, verse?: number, to?: number) => void;
   step: (delta: 1 | -1) => boolean;
   toggleVerse: (v: number) => void;
@@ -103,15 +123,17 @@ export const useStudy = create<StudyStore>((set, get) => ({
   highlights: {},
   notes: [],
   likes: {},
+  favourites: {},
 
   hydrate: async () => {
     try {
-      const [hs, ns, ls] = await Promise.all([dbAll<Highlight>('highlights'), dbAll<Note>('notes'), dbAll<Like>('likes')]);
+      const [hs, ns, ls, fs] = await Promise.all([dbAll<Highlight>('highlights'), dbAll<Note>('notes'), dbAll<Like>('likes'), dbAll<Favourite>('favourites')]);
       // Highlights made before loading finishes still count.
       set((s) => ({
         highlights: { ...Object.fromEntries(hs.map((h) => [h.key, h])), ...s.highlights },
         notes: [...ns.filter((n) => !s.notes.some((x) => x.id === n.id)), ...s.notes],
         likes: { ...Object.fromEntries(ls.map((l) => [l.key, l])), ...s.likes },
+        favourites: { ...Object.fromEntries(fs.map((f) => [f.id, f])), ...s.favourites },
         hydrated: true,
       }));
     } catch {
@@ -119,7 +141,7 @@ export const useStudy = create<StudyStore>((set, get) => ({
     }
   },
 
-  merge: async (highlights, notes, likes = []) => {
+  merge: async (highlights, notes, likes = [], favourites = []) => {
     const s = get();
     const hl = { ...s.highlights };
     const hstamp = (h: Highlight) => h.updatedAt ?? h.createdAt;
@@ -130,10 +152,14 @@ export const useStudy = create<StudyStore>((set, get) => ({
     const lk = { ...s.likes };
     const lstamp = (l: Like) => l.updatedAt ?? l.createdAt;
     for (const l of likes) if (!lk[l.key] || lstamp(lk[l.key]) < lstamp(l)) lk[l.key] = l;
+    const fv = { ...s.favourites };
+    const fstamp = (f: Favourite) => f.updatedAt ?? f.createdAt;
+    for (const f of favourites) if (!fv[f.id] || fstamp(fv[f.id]) < fstamp(f)) fv[f.id] = f;
     await dbPut('highlights', Object.values(hl));
     await dbPut('notes', [...byId.values()]);
     await dbPut('likes', Object.values(lk));
-    set({ highlights: hl, notes: [...byId.values()], likes: lk });
+    await dbPut('favourites', Object.values(fv));
+    set({ highlights: hl, notes: [...byId.values()], likes: lk, favourites: fv });
   },
 
   goTo: (book, chapter, verse, to) => {
@@ -269,5 +295,45 @@ export const useStudy = create<StudyStore>((set, get) => ({
     if (liked) get().like(key);
     else get().unlike(key);
     return liked;
+  },
+
+  toggleFavourite: (book, chapter, verseStart, verseEnd, text) => {
+    const v1 = Math.min(verseStart, verseEnd);
+    const v2 = Math.max(verseStart, verseEnd);
+    const id = pkey(book, chapter, v1, v2);
+    const existing = get().favourites[id];
+    if (existing) {
+      set((s) => ({ favourites: Object.fromEntries(Object.entries(s.favourites).filter(([k]) => k !== id)) }));
+      dbDelete('favourites', [id]).catch(persistFail);
+      return { id, favourited: false, previous: existing };
+    }
+    const fav: Favourite = {
+      id,
+      book,
+      chapter,
+      verseStart: v1,
+      verseEnd: v2,
+      text,
+      versionId: useSettings.getState().versionId,
+      createdAt: Date.now(),
+    };
+    set((s) => ({ favourites: { ...s.favourites, [id]: fav } }));
+    trackFeature('favourite');
+    dbPut('favourites', [fav]).catch(persistFail);
+    return { id, favourited: true };
+  },
+
+  restoreFavourite: (fav) => {
+    const restored: Favourite = { ...fav, updatedAt: Date.now() };
+    set((s) => ({ favourites: { ...s.favourites, [restored.id]: restored } }));
+    dbPut('favourites', [restored]).catch(persistFail);
+  },
+
+  removeFavourite: (id) => {
+    const existing = get().favourites[id];
+    if (!existing) return undefined;
+    set((s) => ({ favourites: Object.fromEntries(Object.entries(s.favourites).filter(([k]) => k !== id)) }));
+    dbDelete('favourites', [id]).catch(persistFail);
+    return existing;
   },
 }));

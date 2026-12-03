@@ -41,9 +41,10 @@ export function StudySheet() {
   const t = useT();
   const fmtDay = useMemo(() => new Intl.DateTimeFormat(t.lang, { day: 'numeric', month: 'short' }), [t.lang]);
   const fmt = useMemo(() => new Intl.DateTimeFormat(t.lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), [t.lang]);
-  const { highlights, notes, likes, goTo } = useStudy();
+  const { highlights, notes, likes, favourites, removeFavourite, restoreFavourite, goTo } = useStudy();
   const close = useUI((s) => s.close);
   const open = useUI((s) => s.open);
+  const notify = useUI((s) => s.notify);
   const uiLang = useSettings((s) => s.uiLang);
   const pack = useDevotional((s) => s.pack);
   const [editing, setEditing] = useState<Entry | null>(null);
@@ -91,6 +92,27 @@ export function StudySheet() {
       .filter((e) => !needle || `${refLabel(bookName(e.book), e.chapter, e.v1, e.v2)} ${e.text} ${e.note ?? ''}`.toLowerCase().includes(needle))
       .sort((a, b) => sign * (sort.key === 'date' ? byDate(a, b) || byBible(a, b) : byBible(a, b)));
   }, [highlights, notes, color, q, sort, bookName]);
+
+  const favEntries = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const sign = sort.dir === 'asc' ? 1 : -1;
+    const byBible = (a: { book: string; chapter: number; verseStart: number }, b: { book: string; chapter: number; verseStart: number }) =>
+      bookIndex(a.book) - bookIndex(b.book) || a.chapter - b.chapter || a.verseStart - b.verseStart;
+    const byDate = (a: { createdAt: number; updatedAt?: number }, b: { createdAt: number; updatedAt?: number }) =>
+      (a.updatedAt ?? a.createdAt) - (b.updatedAt ?? b.createdAt);
+    return Object.values(favourites)
+      .filter((f) => !needle || `${refLabel(bookName(f.book), f.chapter, f.verseStart, f.verseEnd)} ${f.text} ${abbrOf(f.versionId)}`.toLowerCase().includes(needle))
+      .sort((a, b) => sign * (sort.key === 'date' ? byDate(a, b) || byBible(a, b) : byBible(a, b)));
+  }, [favourites, q, sort, bookName]);
+
+  const unfav = (id: string) => {
+    const prev = removeFavourite(id);
+    if (!prev) return;
+    notify(t('favRemoved'), {
+      label: t('likeUndo'),
+      run: () => restoreFavourite(prev),
+    });
+  };
 
   const likeEntries = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -147,6 +169,7 @@ export function StudySheet() {
               onChange={pickTab}
               options={[
                 { value: 'verses', label: t('studyVerses') },
+                { value: 'favourites', label: t('favourites') },
                 { value: 'devotionals', label: t('studyDevotionals') },
               ]}
             />
@@ -221,6 +244,43 @@ export function StudySheet() {
               </button>
             </div>
           ))}
+        </>
+      ) : tab === 'favourites' ? (
+        <>
+          {favEntries.length === 0 && (
+            <Empty icon={Heart} hint={!q && t('favEmptyHint')}>
+              {t(q ? 'studyNoMatch' : 'favEmpty')}
+            </Empty>
+          )}
+          {favEntries.map((f) => {
+            const label = refLabel(bookName(f.book), f.chapter, f.verseStart, f.verseEnd);
+            return (
+              <div key={f.id} className="entry-row">
+                <button
+                  className="entry fav-entry"
+                  onClick={() => {
+                    goTo(f.book, f.chapter, f.verseStart, f.verseEnd);
+                    close();
+                  }}
+                >
+                  <div className="ref">
+                    <Heart className="fav-dot" size={14} weight="fill" aria-hidden="true" />
+                    {label}
+                    <span className="date">{fmt.format(f.updatedAt ?? f.createdAt)}</span>
+                    {f.versionId && <Chip className="ml-8">{abbrOf(f.versionId)}</Chip>}
+                  </div>
+                  {f.text && <p className="txt">{f.text}</p>}
+                </button>
+                <IconButton
+                  className="entry-edit fav-remove"
+                  icon={Heart}
+                  iconWeight="fill"
+                  label={t('favRemoveRef', { ref: label })}
+                  onClick={() => unfav(f.id)}
+                />
+              </div>
+            );
+          })}
         </>
       ) : (
         <>

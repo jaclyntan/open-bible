@@ -1,8 +1,8 @@
 // Minimal IndexedDB access. Everything the user generates lives here, only in this browser.
 const NAME = 'open-bible';
-const VERSION = 4;
+const VERSION = 5;
 
-export type StoreName = 'books' | 'versions' | 'highlights' | 'notes' | 'devotional' | 'likes' | 'plans';
+export type StoreName = 'books' | 'versions' | 'highlights' | 'notes' | 'devotional' | 'likes' | 'plans' | 'favourites';
 
 let opened: Promise<IDBDatabase> | null = null;
 
@@ -21,6 +21,7 @@ function open(): Promise<IDBDatabase> {
       make('devotional'); // key: pack language
       make('likes', { keyPath: 'key' }); // liked devotionals, key: the text key of the day
       make('plans', { keyPath: 'id' }); // reading plans
+      make('favourites', { keyPath: 'id' }); // favourite passages, key: "<book>.<chapter>.<v1>[-<v2>]"
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => {

@@ -30,20 +30,32 @@ export function useBookName() {
   };
 }
 
+export function useBookNameOf(versionId: string | null) {
+  const uiLang = useSettings((s) => s.uiLang);
+  const meta = useLibrary((s) => (versionId ? s.installed[versionId] : undefined));
+  return (id: string) => {
+    const i = BOOKS.findIndex((b) => b.id === id);
+    return meta?.books.find((b) => b.id === id)?.name ?? (i >= 0 ? localBookName(uiLang, i) ?? BOOKS[i].name : id);
+  };
+}
+
 export type ChapterState =
   | { status: 'loading' }
   | { status: 'missing' }
   | { status: 'ready'; verses: string[] };
 
-/** Text of a chapter of the version in use, read from IndexedDB. */
-export function useChapter(book: string, chapter: number): ChapterState {
-  const versionId = useSettings((s) => s.versionId);
-  const installed = useLibrary((s) => !!s.installed[versionId]);
+/** Text of a chapter for a given version, read from IndexedDB. */
+export function useChapterOf(versionId: string | null, book: string, chapter: number): ChapterState {
+  const installed = useLibrary((s) => (versionId ? !!s.installed[versionId] : false));
   const ready = useLibrary((s) => s.ready);
   const [state, setState] = useState<{ key: string; value: ChapterState }>({ key: '', value: { status: 'loading' } });
-  const key = `${versionId}:${book}.${chapter}`;
+  const key = versionId ? `${versionId}:${book}.${chapter}` : '';
 
   useEffect(() => {
+    if (!versionId) {
+      setState({ key: '', value: { status: 'missing' } });
+      return;
+    }
     if (!ready) return;
     if (!installed) {
       setState({ key, value: { status: 'missing' } });
@@ -62,5 +74,12 @@ export function useChapter(book: string, chapter: number): ChapterState {
     };
   }, [key, ready, installed, versionId, book, chapter]);
 
+  if (!versionId) return { status: 'missing' };
   return state.key === key ? state.value : { status: 'loading' };
+}
+
+/** Text of a chapter of the version in use, read from IndexedDB. */
+export function useChapter(book: string, chapter: number): ChapterState {
+  const versionId = useSettings((s) => s.versionId);
+  return useChapterOf(versionId, book, chapter);
 }

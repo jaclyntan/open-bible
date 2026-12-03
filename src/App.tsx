@@ -20,6 +20,7 @@ import { NoteSheet } from './components/NoteSheet';
 import { InstallSheet } from './components/InstallSheet';
 import { FeedbackSheet } from './components/FeedbackSheet';
 import { CompareSheet } from './components/CompareSheet';
+import { ParallelSheet } from './components/ParallelSheet';
 import { XrefSheet } from './components/XrefSheet';
 import { AskCrash, AskSheet } from './components/AskSheet';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -107,6 +108,7 @@ export default function App() {
       {sheet === 'text' && <TextSettingsSheet />}
       {sheet === 'note' && <NoteSheet />}
       {sheet === 'compare' && <CompareSheet />}
+      {sheet === 'parallel' && <ParallelSheet />}
       {sheet === 'xrefs' && <XrefSheet />}
       {sheet === 'ask' && (
         <ErrorBoundary fallback={(reset) => <AskCrash onRetry={reset} />}>

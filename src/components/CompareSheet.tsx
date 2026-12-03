@@ -60,26 +60,42 @@ export function CompareSheet() {
     go('/');
   };
 
+  const sideBySide = (id: string) => {
+    setSetting('compareVersionId', id);
+    scrollTo(0, 0);
+    goTo(book, chapter, first, last);
+    close();
+    go('/');
+  };
+
   const more = () => open('library');
 
   return (
     <Sheet title={t('compareTitle')} icon={TextColumns} onClose={close}>
       <div className="compare">
         {rows?.map((r) => (
-          <button key={r.id} className="compare-item" onClick={() => read(r.id)}>
-            <span className="compare-head">
-              <b>{refLabel(r.bookName, chapter, first, last)} {abbrOf(r.id)}</b>
-              <span>{findVersion(r.id)?.name ?? r.id}</span>
-            </span>
-            <span className="compare-text">
-              {r.verses.map((v) => (
-                <span key={v.n}>
-                  <sup className="vn">{v.n}</sup>
-                  {v.text}{' '}
-                </span>
-              ))}
-            </span>
-          </button>
+          <div key={r.id} className="compare-row">
+            <button className="compare-item" onClick={() => read(r.id)}>
+              <span className="compare-head">
+                <b>{refLabel(r.bookName, chapter, first, last)} {abbrOf(r.id)}</b>
+                <span>{findVersion(r.id)?.name ?? r.id}</span>
+              </span>
+              <span className="compare-text">
+                {r.verses.map((v) => (
+                  <span key={v.n}>
+                    <sup className="vn">{v.n}</sup>
+                    {v.text}{' '}
+                  </span>
+                ))}
+              </span>
+            </button>
+            {r.id !== versionId && (
+              <button className="chip-btn compare-split-btn" onClick={() => sideBySide(r.id)}>
+                <TextColumns size={15} weight="regular" aria-hidden="true" />
+                {t('parallelWith', { abbr: abbrOf(r.id) })}
+              </button>
+            )}
+          </div>
         ))}
       </div>
       <Button block icon={CloudArrowDown} onClick={more}>{t('compareMore')}</Button>

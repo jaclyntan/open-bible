@@ -7,11 +7,11 @@ import { dbDelete, dbPut } from './db';
 import { usePlans } from './state/plans';
 import { savePosition } from './state/position';
 import { DEFAULTS, useSettings, type Settings } from './state/settings';
-import { useStudy, type Highlight, type Like, type Note } from './state/study';
+import { useStudy, type Favourite, type Highlight, type Like, type Note } from './state/study';
 import { getItem, getJson, removeItem, setItem, setJson } from './storage';
 
-type Col = 'notes' | 'highlights' | 'likes' | 'plans';
-type Item = Note | Highlight | Like | Plan;
+type Col = 'notes' | 'highlights' | 'likes' | 'favourites' | 'plans';
+type Item = Note | Highlight | Like | Favourite | Plan;
 type StudyState = ReturnType<typeof useStudy.getState>;
 
 const DIRTY = 'ob:sync-dirty';
@@ -36,7 +36,9 @@ const localItems = (st: StudyState, name: Col): Map<string, Item> =>
       ? new Map(st.notes.map((n) => [n.id, n]))
       : name === 'highlights'
         ? new Map(Object.entries(st.highlights))
-        : new Map(Object.entries(st.likes));
+        : name === 'favourites'
+          ? new Map(Object.entries(st.favourites))
+          : new Map(Object.entries(st.likes));
 
 
 const withTimeout = <T>(p: Promise<T>) =>
@@ -123,13 +125,13 @@ export function stopSync() {
 }
 
 async function wipeLocal() {
-  const { highlights, notes, likes } = useStudy.getState();
+  const { highlights, notes, likes, favourites } = useStudy.getState();
   const plans = usePlans.getState().plans;
   applying = true;
   try {
-    useStudy.setState({ highlights: {}, notes: [], likes: {} });
+    useStudy.setState({ highlights: {}, notes: [], likes: {}, favourites: {} });
     usePlans.setState({ plans: [] });
-    await Promise.all([dbDelete('highlights', Object.keys(highlights)), dbDelete('notes', notes.map((n) => n.id)), dbDelete('likes', Object.keys(likes)), dbDelete('plans', plans.map((p) => p.id))]);
+    await Promise.all([dbDelete('highlights', Object.keys(highlights)), dbDelete('notes', notes.map((n) => n.id)), dbDelete('likes', Object.keys(likes)), dbDelete('favourites', Object.keys(favourites)), dbDelete('plans', plans.map((p) => p.id))]);
   } catch {
     /* whatever is left is overwritten by the merge */
   } finally {
@@ -162,16 +164,18 @@ function parseRemote(id: string, raw: Record<string, unknown>, name: Col): Remot
 
 /** Pulls from the cloud everything newer than the local copy and applies it to the device. Then uploads what only exists here or is newer. */
 async function pullAll(s: Session) {
-  const [notesSnap, hlSnap, likesSnap, plansSnap, prefsSnap] = await withTimeout(
-    Promise.all([s.fs.getDocs(col(s, 'notes')), s.fs.getDocs(col(s, 'highlights')), s.fs.getDocs(col(s, 'likes')), s.fs.getDocs(col(s, 'plans')), s.fs.getDoc(s.fs.doc(s.db, 'users', s.uid, 'meta', 'prefs'))]),
+  const [notesSnap, hlSnap, likesSnap, favSnap, plansSnap, prefsSnap] = await withTimeout(
+    Promise.all([s.fs.getDocs(col(s, 'notes')), s.fs.getDocs(col(s, 'highlights')), s.fs.getDocs(col(s, 'likes')), s.fs.getDocs(col(s, 'favourites')), s.fs.getDocs(col(s, 'plans')), s.fs.getDoc(s.fs.doc(s.db, 'users', s.uid, 'meta', 'prefs'))]),
   );
   const remoteNotes = notesSnap.docs.map((d) => parseRemote(d.id, d.data(), 'notes'));
   const remoteHl = hlSnap.docs.map((d) => parseRemote(d.id, d.data(), 'highlights'));
   const remoteLikes = likesSnap.docs.map((d) => parseRemote(d.id, d.data(), 'likes'));
+  const remoteFavs = favSnap.docs.map((d) => parseRemote(d.id, d.data(), 'favourites'));
   const remotePlans = plansSnap.docs.map((d) => parseRemote(d.id, d.data(), 'plans'));
   await applyRemote('notes', remoteNotes);
   await applyRemote('highlights', remoteHl);
   await applyRemote('likes', remoteLikes);
+  await applyRemote('favourites', remoteFavs);
   await applyRemote('plans', remotePlans);
 
   // What exists only on this device, or is newer than the cloud, needs to go up.
@@ -180,11 +184,13 @@ async function pullAll(s: Session) {
   const rn = known(remoteNotes);
   const rh = known(remoteHl);
   const rl = known(remoteLikes);
+  const rf = known(remoteFavs);
   const rp = known(remotePlans);
   const up: string[] = [];
   for (const n of st.notes) if ((rn.get(n.id)?.at ?? -1) < stamp(n)) up.push(dirtyKey('notes', n.id));
   for (const h of Object.values(st.highlights)) if ((rh.get(h.key)?.at ?? -1) < stamp(h)) up.push(dirtyKey('highlights', h.key));
   for (const l of Object.values(st.likes)) if ((rl.get(l.key)?.at ?? -1) < stamp(l)) up.push(dirtyKey('likes', l.key));
+  for (const f of Object.values(st.favourites)) if ((rf.get(f.id)?.at ?? -1) < stamp(f)) up.push(dirtyKey('favourites', f.id));
   for (const p of usePlans.getState().plans) if ((rp.get(p.id)?.at ?? -1) < stamp(p)) up.push(dirtyKey('plans', p.id));
   markDirty(up);
 
@@ -219,6 +225,7 @@ async function applyRemote(name: Col, items: Remote<Item>[]) {
     if (name === 'plans') usePlans.setState({ plans: [...local.values()] as Plan[] });
     else if (name === 'notes') useStudy.setState({ notes: [...local.values()] as Note[] });
     else if (name === 'highlights') useStudy.setState({ highlights: Object.fromEntries(local) as Record<string, Highlight> });
+    else if (name === 'favourites') useStudy.setState({ favourites: Object.fromEntries(local) as Record<string, Favourite> });
     else useStudy.setState({ likes: Object.fromEntries(local) as Record<string, Like> });
     if (put.length) await dbPut(name, put).catch(() => undefined);
     if (del.length) await dbDelete(name, del).catch(() => undefined);
@@ -259,7 +266,7 @@ async function flush(s: Session) {
   if (!dirty.length && !pendingPrefs) return;
   onStatus('syncing');
   const st = useStudy.getState();
-  const items = { notes: localItems(st, 'notes'), highlights: localItems(st, 'highlights'), likes: localItems(st, 'likes'), plans: localItems(st, 'plans') };
+  const items = { notes: localItems(st, 'notes'), highlights: localItems(st, 'highlights'), likes: localItems(st, 'likes'), favourites: localItems(st, 'favourites'), plans: localItems(st, 'plans') };
   const sent = new Map<string, unknown>();
   const now = Date.now();
   try {
@@ -332,6 +339,10 @@ function watchLocal(s: Session, cleanups: (() => void)[]) {
       for (const [k, l] of Object.entries(now.likes)) if (prev.likes[k] !== l) dirty.push(dirtyKey('likes', k));
       for (const k of Object.keys(prev.likes)) if (!(k in now.likes)) dirty.push(dirtyKey('likes', k));
     }
+    if (now.favourites !== prev.favourites) {
+      for (const [k, f] of Object.entries(now.favourites)) if (prev.favourites[k] !== f) dirty.push(dirtyKey('favourites', k));
+      for (const k of Object.keys(prev.favourites)) if (!(k in now.favourites)) dirty.push(dirtyKey('favourites', k));
+    }
     if (dirty.length) {
       markDirty(dirty);
       schedule();
@@ -391,6 +402,7 @@ function watchRemote(s: Session, cleanups: (() => void)[]) {
     listen('notes'),
     listen('highlights'),
     listen('likes'),
+    listen('favourites'),
     listen('plans'),
     s.fs.onSnapshot(
       s.fs.doc(s.db, 'users', s.uid, 'meta', 'prefs'),

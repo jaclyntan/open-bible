@@ -13,6 +13,8 @@ export type UiLang = 'en' | 'pt-BR' | 'es' | 'fr' | 'de' | 'zh-CN' | 'ja';
 export interface Settings {
   uiLang: UiLang;
   versionId: string;
+  /** Secondary Bible version for side-by-side comparison. Null when reading a single version. */
+  compareVersionId: string | null;
   theme: Theme;
   font: FontFamily;
   fontSize: number;
@@ -42,6 +44,7 @@ const initialLang = detectUiLang();
 export const DEFAULTS: Settings = {
   uiLang: initialLang,
   versionId: suggestedVersion(initialLang),
+  compareVersionId: null,
   theme: 'auto',
   font: 'serif',
   fontSize: 19,
@@ -59,14 +62,27 @@ const load = (): Settings => ({ ...DEFAULTS, ...getJson<Partial<Settings>>(KEY, 
 
 interface SettingsStore extends Settings {
   set: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+  /** Swaps the primary and secondary comparison versions. */
+  swapCompare: () => void;
   /** Resets only the reading settings. UI language, version and the daily devotional stay as they are. */
   resetText: () => void;
 }
 
 export const useSettings = create<SettingsStore>((set) => ({
   ...load(),
-  set: (key, value) => set({ [key]: value } as Partial<Settings>),
-  resetText: () => set(({ uiLang, versionId, devotional }) => ({ ...DEFAULTS, uiLang, versionId, devotional })),
+  set: (key, value) =>
+    set((s) => {
+      if (key === 'versionId' && typeof value === 'string' && value === s.compareVersionId) {
+        return { versionId: value, compareVersionId: s.versionId };
+      }
+      if (key === 'compareVersionId' && value === s.versionId) {
+        return { compareVersionId: null };
+      }
+      return { [key]: value } as Partial<Settings>;
+    }),
+  swapCompare: () =>
+    set((s) => (s.compareVersionId && s.compareVersionId !== s.versionId ? { versionId: s.compareVersionId, compareVersionId: s.versionId } : {})),
+  resetText: () => set(({ uiLang, versionId, compareVersionId, devotional }) => ({ ...DEFAULTS, uiLang, versionId, compareVersionId, devotional })),
 }));
 
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -85,7 +101,7 @@ export function initSettingsEffects() {
   useSettings.subscribe((s) => {
     applyTheme(s.theme);
     document.documentElement.lang = s.uiLang;
-    const { set: _s, resetText: _r, ...data } = s;
+    const { set: _s, swapCompare: _sw, resetText: _r, ...data } = s;
     setJson(KEY, data);
   });
 }

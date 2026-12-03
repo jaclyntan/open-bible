@@ -10,6 +10,7 @@
   transition: transform 0.25s ease;
 }
 .topbar-in { display: flex; align-items: center; gap: 2px; height: 52px; max-width: 760px; margin: 0 auto; transition: height 0.2s ease; }
+.topbar-in.comparing { max-width: 1120px; }
 /* Minimized: only the title and version, on one line. Returns to normal when scrolling the opposite way. */
 .mini-title { display: none; align-items: center; gap: 10px; height: 100%; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--fg); min-width: 0; }
 .mini-title i { width: 1px; height: 14px; background: var(--muted); opacity: 0.6; }
@@ -26,6 +27,8 @@
 .topbar .spacer { flex: 1; }
 .ver-chip { height: 32px; padding: 0 12px; border-radius: 999px; background: var(--surface); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; flex: none; }
 @media (hover: hover) { .ver-chip:hover { background: var(--surface-2); } }
+.ver-chip.compare-chip { margin-left: 4px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+@media (hover: hover) { .ver-chip.compare-chip:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
 
 /* Touch zones at the edges */
 .edge {
@@ -110,3 +113,49 @@
 .choice[aria-pressed='true'] { border-color: var(--accent); background: var(--bg); }
 .choice:disabled { opacity: 0.35; }
 .verse.speaking { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.fav-mark { display: inline-block; vertical-align: -0.1em; margin-left: 4px; color: var(--danger); cursor: pointer; box-sizing: content-box; padding: 8px; margin: -8px -8px -8px -4px; }
+
+/* Parallel 2-version comparison */
+.page.comparing { padding-inline: max(20px, 5vw); }
+.chapter.comparing { max-width: 1120px; padding-inline: 0; }
+.copyright.comparing { max-width: 1120px; display: grid; gap: 2px; }
+.parallel-bar {
+  position: sticky; top: calc(env(safe-area-inset-top, 0px) + 56px); z-index: 15;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 8px 10px 8px 14px; margin: -14px 0 24px;
+  border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line);
+  font-family: var(--font-ui); user-select: none;
+}
+.parallel-col-btn {
+  display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 6px 8px; border-radius: var(--radius-sm); text-align: left;
+}
+@media (hover: hover) { .parallel-col-btn:hover { background: var(--surface-2); } }
+.parallel-col-btn b { flex: none; font-size: 13px; font-weight: 700; letter-spacing: 0.03em; color: var(--accent); }
+.parallel-col-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
+.parallel-bar-btn { width: 34px; height: 34px; color: var(--muted); }
+.parallel-list { display: grid; gap: 6px; }
+.parallel-missing-row { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-bottom: 12px; }
+.parallel-missing { font-family: var(--font-ui); font-size: 13px; color: var(--muted); }
+.parallel-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px;
+  padding: 10px 12px; margin-inline: -12px; border-radius: var(--radius-sm);
+  cursor: pointer; transition: background 0.15s;
+}
+@media (hover: hover) { .parallel-row:hover { background: color-mix(in srgb, var(--surface) 60%, transparent); } }
+.parallel-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.parallel-row + .parallel-row { border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.parallel-cell { min-width: 0; }
+.parallel-cell.secondary { padding-left: 24px; border-left: 1px solid var(--line); }
+.parallel-ver-tag { display: none; font-family: var(--font-ui); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 2px; }
+.parallel-absent { color: var(--muted); }
+
+@media (max-width: 639.98px) {
+  .page.comparing { padding-inline: 16px; }
+  .parallel-bar { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 4px; padding: 6px 6px 6px 10px; }
+  .parallel-col-btn { padding: 4px 6px; gap: 4px; }
+  .parallel-col-btn span { display: none; }
+  .parallel-missing-row { grid-template-columns: 1fr; gap: 8px; }
+  .parallel-row { grid-template-columns: 1fr; gap: 10px; padding: 12px 10px; margin-inline: -10px; }
+  .parallel-cell.secondary { padding-left: 0; padding-top: 8px; border-left: 0; border-top: 1px dashed var(--line); }
+  .parallel-ver-tag { display: block; }
+}

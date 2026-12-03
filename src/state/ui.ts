@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type SheetName = 'menu' | 'navigator' | 'text' | 'install' | 'feedback' | 'listen' | 'note' | 'compare' | 'xrefs' | 'ask' | 'search' | 'library' | 'study' | 'devotional' | 'plans' | 'deleteAccount' | null;
+export type SheetName = 'menu' | 'navigator' | 'text' | 'install' | 'feedback' | 'listen' | 'note' | 'compare' | 'parallel' | 'xrefs' | 'ask' | 'search' | 'library' | 'study' | 'devotional' | 'plans' | 'deleteAccount' | null;
 
 interface Toast {
   id: number;
@@ -8,7 +8,7 @@ interface Toast {
   action?: { label: string; run: () => void };
 }
 
-export type StudyTab = 'verses' | 'devotionals';
+export type StudyTab = 'verses' | 'favourites' | 'devotionals';
 
 interface UIStore {
   sheet: SheetName;
