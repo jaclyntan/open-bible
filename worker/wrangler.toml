@@ -7,16 +7,15 @@ enabled = true
 
 [vars]
 # Comma-separated list of sites allowed to call the Worker from a browser.
-ALLOWED_ORIGINS = "https://thiagobodruk.github.io"
-# Any chat model your AI service lists. A larger model answers better and costs more.
-MODEL = "openai/gpt-oss-20b"
-# Chat completions endpoint of an OpenAI-compatible service. Leave unset to use the default one.
-# API_URL = "https://your-provider.example/v1/chat/completions"
+ALLOWED_ORIGINS = "https://jaclyntan.github.io,http://localhost:5173"
+# Anthropic Claude model (e.g. "claude-haiku-4-5" or "claude-sonnet-4-6") or any OpenAI-compatible model.
+MODEL = "claude-haiku-4-5"
+# Endpoint for Anthropic Messages API (or any OpenAI-compatible chat completions endpoint).
+API_URL = "https://api.anthropic.com/v1/messages"
 # Questions per IP per day. Only applies when the DAILY namespace below is set up.
 DAILY_LIMIT = "30"
-# A hard cap on the answer, including the thinking the model does first (it is hidden but still counts). The prompt asks for short, scannable answers,
-# so this is a ceiling, not a target. With 700 the thinking often used it all and the answer came back empty.
-MAX_TOKENS = "2000"
+# Max tokens in the reply.
+MAX_TOKENS = "1024"
 
 # Per-IP rate limit. Remove this block to run without it.
 [[ratelimits]]

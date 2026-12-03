@@ -1,9 +1,11 @@
-// Open Bible AI: a small proxy between the app and Groq. The API key lives only in the
-// GROQ_API_KEY secret of this Worker, so it never reaches the app or the repository.
+// Open Bible AI: a small proxy between the app and an AI provider (Anthropic Claude or any OpenAI-compatible API).
+// The API key lives only in the Worker secret (ANTHROPIC_API_KEY or GROQ_API_KEY), so it never reaches the app or repository.
 //
 // POST /ask  { question, passage: { ref, version, text }, lang, history }  ->  server-sent events (OpenAI format)
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
+const ANTHROPIC_VERSION = '2023-06-01';
 
 const LANGS = {
   en: 'English',
@@ -17,6 +19,7 @@ const LANGS = {
 
 const LIMITS = { question: 600, ref: 120, version: 80, text: 3000, history: 10, turn: 3000, related: 12, relatedItem: 260, candidates: 10, candidateItem: 420 };
 const DEFAULT_MODEL = 'openai/gpt-oss-20b';
+const DEFAULT_ANTHROPIC_MODEL = 'claude-haiku-4-5';
 const DEFAULT_DAILY_LIMIT = 30;
 
 const SYSTEM = (language) =>
@@ -123,7 +126,12 @@ export function buildMessages(body) {
   return messages;
 }
 
-/** The chat request. The gpt-oss models think before they answer, and that thinking counts against max_tokens, so keep it short and hidden. */
+/** True when the Worker should call Anthropic's Messages API instead of an OpenAI-compatible endpoint. */
+export function isAnthropic(env) {
+  return Boolean(env.ANTHROPIC_API_KEY) || (env.API_URL ?? '').includes('anthropic.com');
+}
+
+/** The OpenAI-compatible chat request. The gpt-oss models think before they answer, and that thinking counts against max_tokens, so keep it short and hidden. */
 export function payload(env, messages) {
   const model = env.MODEL || DEFAULT_MODEL;
   return {
@@ -136,6 +144,74 @@ export function payload(env, messages) {
   };
 }
 
+/** Builds an Anthropic Messages API request from the normalized message list. */
+export function anthropicPayload(env, messages) {
+  const systemParts = [];
+  const chat = [];
+  for (const m of messages) {
+    if (m.role === 'system') {
+      systemParts.push(m.content);
+      continue;
+    }
+    // Anthropic requires the conversation to begin with a user turn and alternate roles.
+    if (!chat.length && m.role !== 'user') continue;
+    const prev = chat[chat.length - 1];
+    if (prev && prev.role === m.role) prev.content += `\n\n${m.content}`;
+    else chat.push({ role: m.role, content: m.content });
+  }
+  return {
+    model: env.MODEL || DEFAULT_ANTHROPIC_MODEL,
+    system: systemParts.join('\n\n'),
+    messages: chat,
+    stream: true,
+    temperature: 0.3,
+    max_tokens: Number(env.MAX_TOKENS) || 1024,
+  };
+}
+
+/** Translates Anthropic's SSE stream into OpenAI-compatible delta chunks expected by the app. */
+export function anthropicToOpenAIStream(body) {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let buffer = '';
+  let sentDone = false;
+
+  const processLine = (line, controller) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return;
+    const raw = trimmed.slice(5).trim();
+    if (!raw || raw === '[DONE]') return;
+    try {
+      const evt = JSON.parse(raw);
+      if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta' && typeof evt.delta.text === 'string' && evt.delta.text) {
+        const chunk = JSON.stringify({ choices: [{ delta: { content: evt.delta.text } }] });
+        controller.enqueue(encoder.encode(`data: ${chunk}\n\n`));
+      } else if (evt.type === 'message_stop' && !sentDone) {
+        sentDone = true;
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+      }
+    } catch {
+      /* ignore non-JSON or unrelated SSE events */
+    }
+  };
+
+  return body.pipeThrough(
+    new TransformStream({
+      transform(chunk, controller) {
+        buffer += decoder.decode(chunk, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const line of lines) processLine(line, controller);
+      },
+      flush(controller) {
+        buffer += decoder.decode();
+        if (buffer) processLine(buffer, controller);
+        if (!sentDone) controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+      },
+    }),
+  );
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -145,7 +221,10 @@ export default {
     if (request.method === 'OPTIONS') return headers ? new Response(null, { status: 204, headers }) : new Response(null, { status: 403 });
     if (url.pathname !== '/ask' || request.method !== 'POST') return json(404, 'not_found');
     if (!headers) return json(403, 'forbidden_origin');
-    if (!env.GROQ_API_KEY) return json(500, 'not_configured', headers);
+
+    const anthropic = isAnthropic(env);
+    const apiKey = anthropic ? env.ANTHROPIC_API_KEY || env.GROQ_API_KEY : env.GROQ_API_KEY;
+    if (!apiKey) return json(500, 'not_configured', headers);
 
     const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
     if (env.LIMITER) {
@@ -166,21 +245,28 @@ export default {
 
     let upstream;
     try {
-      upstream = await fetch(env.API_URL || GROQ_URL, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${env.GROQ_API_KEY}`, 'content-type': 'application/json' },
-        body: JSON.stringify(payload(env, messages)),
-      });
+      upstream = anthropic
+        ? await fetch(env.API_URL || ANTHROPIC_URL, {
+            method: 'POST',
+            headers: { 'x-api-key': apiKey, 'anthropic-version': ANTHROPIC_VERSION, 'content-type': 'application/json' },
+            body: JSON.stringify(anthropicPayload(env, messages)),
+          })
+        : await fetch(env.API_URL || GROQ_URL, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+            body: JSON.stringify(payload(env, messages)),
+          });
     } catch {
       return json(502, 'upstream_unreachable', headers);
     }
     if (!upstream.ok || !upstream.body) {
       // Only the owner sees this, in `wrangler tail` and the Cloudflare dashboard. The app gets a generic error.
-      console.error('groq', upstream.status, (await upstream.text().catch(() => '')).slice(0, 300));
+      console.error(anthropic ? 'anthropic' : 'groq', upstream.status, (await upstream.text().catch(() => '')).slice(0, 300));
     }
     if (!upstream.ok || !upstream.body) return upstream.status === 429 ? json(429, 'quota', headers) : json(502, 'upstream_error', headers);
 
-    return new Response(upstream.body, {
+    const stream = anthropic ? anthropicToOpenAIStream(upstream.body) : upstream.body;
+    return new Response(stream, {
       headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store', ...headers },
     });
   },
